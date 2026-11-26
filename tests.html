@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tests · Live Score Statistics</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;background:#101b2e;color:#e9e4d8;max-width:760px;margin:0 auto;padding:28px 18px}
+.p{color:#6fd3a0}.f{color:#ff8a7a}h1{margin-top:0}#sum{font-weight:700;margin:14px 0}a{color:#f2b134}
+</style></head><body>
+<h1>Algorithm tests</h1><p><a href="index.html">Back to the scoreboard</a></p>
+<div id="sum"></div><div id="o"></div>
+<script src="median.js"></script>
+<script>
+const out = document.getElementById('o'); let pass = 0, fail = 0;
+function t(name, fn) {
+  try { fn(); pass++; out.innerHTML += `<div class="p">PASS  ${name}</div>`; }
+  catch (e) { fail++; out.innerHTML += `<div class="f">FAIL  ${name}: ${e.message}</div>`; }
+}
+const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(JSON.stringify(a) + ' != ' + JSON.stringify(b)); };
+const run = a => { const r = new RunningMedian(); a.forEach(x => r.add(x)); return r.history; };
+const ref = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+
+t('Example [5,1,9,3] gives [5,3,5,4]', () => eq(run([5, 1, 9, 3]), [5, 3, 5, 4]));
+t('Single item', () => eq(run([42]), [42]));
+t('All duplicates', () => eq(run([7, 7, 7, 7, 7]), [7, 7, 7, 7, 7]));
+t('Negative values', () => eq(run([-5, -1, -9, -3]), [-5, -3, -5, -4]));
+t('Mixed signs', () => eq(run([-2, 3, -4, 5]), [-2, 0.5, -2, 0.5]));
+t('Int32 extremes', () => eq(run([-2147483648, 2147483647]), [-2147483648, -0.5]));
+t('Two equal extremes', () => eq(run([2147483647, 2147483647]), [2147483647, 2147483647]));
+t('Odd and even counts', () => eq(run([1, 2, 3, 4, 5, 6]), [1, 1.5, 2, 2.5, 3, 3.5]));
+t('Rejects 1.5, NaN, 2147483648', () => {
+  const r = new RunningMedian(); let bad = 0;
+  [1.5, NaN, 2147483648, -2147483649].forEach(v => { try { r.add(v); } catch (e) { bad++; } });
+  if (bad !== 4 || r.count !== 0) throw new Error('invalid input was accepted');
+});
+t('Heap invariant: every low score <= every high score, sizes differ by <= 1', () => {
+  const r = new RunningMedian();
+  for (let i = 0; i < 500; i++) {
+    r.add((Math.random() * 200 - 100) | 0);
+    if (r.low.size && r.high.size && r.low.peek() > r.high.peek()) throw new Error('order broken at ' + i);
+    if (Math.abs(r.low.size - r.high.size) > 1) throw new Error('sizes broken at ' + i);
+  }
+});
+t('200 random streams match sort-based median after every insert', () => {
+  for (let s = 0; s < 200; s++) {
+    const n = 1 + Math.floor(Math.random() * 60), a = [];
+    const r = new RunningMedian();
+    for (let i = 0; i < n; i++) {
+      const x = Math.floor(Math.random() * 41) - 20; a.push(x); r.add(x);
+      if (r.median() !== ref(a)) throw new Error('mismatch in stream ' + s);
+    }
+  }
+});
+t('100,000 scores finish and match the final sorted median', () => {
+  const r = new RunningMedian(), a = [];
+  for (let i = 0; i < 100000; i++) { const x = (Math.random() * 4e9 - 2e9) | 0; a.push(x); r.add(x); }
+  if (r.median() !== ref(a)) throw new Error('final median mismatch');
+});
+document.getElementById('sum').innerHTML = fail ? `<span class="f">${fail} failed, ${pass} passed</span>` : `<span class="p">All ${pass} tests passed</span>`;
+</script></body></html>
